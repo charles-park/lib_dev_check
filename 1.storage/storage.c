@@ -159,14 +159,34 @@ static void *thread_func_storage (void *arg)
 }
 
 //------------------------------------------------------------------------------
+#define NVME_PATH    "/sys/class/nvme/nvme0/device/current_link_speed"
+
+static int get_nvme_link (const char *path)
+{
+    FILE *fp;
+    char buf[8];
+
+    memset  (buf, 0, sizeof(buf));
+
+    if ((fp = fopen(path, "r")) == NULL)
+        return 0;
+
+    fread (buf, 1, 3, fp);
+    fclose(fp);
+
+    return  atoi(buf);
+}
+
+//------------------------------------------------------------------------------
 int storage_check (int dev_id, char *resp)
 {
     int value = 0, status = 0, id = DEVICE_ID(dev_id);
     struct device_storage *p_storage = &DeviceSTORAGE[id];
 
     switch (id) {
+        case eSTORAGE_NVME:
         case eSTORAGE_eMMC: case eSTORAGE_uSD:
-        case eSTORAGE_SATA: case eSTORAGE_NVME:
+        case eSTORAGE_SATA:
 
             do { usleep (100 * 1000); } while (p_storage->thread_en);
 
@@ -182,6 +202,11 @@ int storage_check (int dev_id, char *resp)
 
             value  = p_storage->rw_value[p_storage->rw];
             status = (value > p_storage->rw_check[p_storage->rw]) ? 1 : -1;
+            if (id == eSTORAGE_NVME) {
+                if (get_nvme_link(NVME_PATH) != 8)   status = -1;
+
+                printf ("%s:%d ============================> NVME LINK = %d\n", __func__, __LINE__, get_nvme_link(NVME_PATH));
+            }
             break;
         default :
             break;
